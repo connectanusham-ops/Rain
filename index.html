@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rain of letters</title>
-<meta name="claude:search" content="A type toy where a typed thought rains down as Baskerville letters in shades of blue on a white page, around a hand-drawn black and white figure with an umbrella reading a book. Weather can be set to drizzle, heavy rain or storm, with wind that pushes the falling letters and lightning in storms. A quote from a book can be typed in; it stands as a sentence in the sky, then falls letter by letter into the pile. A thought can be sent to someone as a link that opens with it raining.">
+<meta name="claude:search" content="A type toy where a typed thought rains down as Baskerville letters in shades of blue on a white page, around a hand-drawn black and white figure with an umbrella reading a book. Weather can be set to drizzle, heavy rain or storm, with wind that pushes the falling letters and lightning in storms. A quote from a book can be typed in; it stands as a sentence in the sky, then falls letter by letter into the pile. A thought can be sent to someone as a link that opens as an envelope, then rains.">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/libre-baskerville@5.0.8/400.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/libre-baskerville@5.0.8/400-italic.css">
 <style>
@@ -26,6 +26,24 @@ canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-acti
 #weather{position:absolute;top:8px;right:max(10px,env(safe-area-inset-right));display:flex;align-items:center;gap:4px;z-index:1;font-style:italic;font-size:15px;color:var(--soft)}
 #reads{transition:opacity .4s}
 #weather{min-height:44px;padding-right:6px}
+#env{position:fixed;inset:0;z-index:10;background:#fff;display:grid;place-items:center;transition:opacity .9s}
+#env[hidden]{display:none}
+#env.gone{opacity:0;pointer-events:none}
+#env .stage{display:flex;flex-direction:column;align-items:center;gap:22px;padding:24px}
+#env .note{margin:0;font-style:italic;font-size:18px;color:var(--soft)}
+#env .tap{margin:0;font-style:italic;font-size:15px;color:var(--blue);transition:opacity .4s}
+#env.open .tap,#env.open .note{opacity:0}
+#envBtn{position:relative;width:min(320px,80vw);aspect-ratio:300/190;padding:0;border:0;background:none;cursor:pointer;perspective:900px}
+#envBtn:focus-visible{outline:1.5px dashed var(--blue);outline-offset:10px}
+#envBtn svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#envBtn .card{position:absolute;left:7%;right:7%;top:8%;height:80%;background:#fff;border:1px solid #c9d3e6;display:grid;place-items:center;padding:8%;font-size:clamp(15px,4.4vw,19px);line-height:1.35;color:#1f3c78;text-align:center;overflow-wrap:anywhere;opacity:0;transition:transform 1s cubic-bezier(.3,.7,.2,1) .55s,opacity .2s .35s;z-index:2}
+#envBtn .pocket{z-index:3}
+#envBtn .flap{z-index:4;transform-origin:50% 0;transition:transform .7s cubic-bezier(.5,0,.3,1),z-index 0s .35s}
+#envBtn .seal{transition:opacity .3s}
+#env.open .flap{transform:rotateX(180deg);z-index:1}
+#env.open .seal{opacity:0}
+#env.open .card{transform:translateY(-72%);opacity:1}
+@media (prefers-reduced-motion:reduce){#envBtn .card,#envBtn .flap{transition:none}}
 #share{position:fixed;z-index:6;width:min(340px,calc(100vw - 16px));background:#fff;border:1px solid #dfe2e8;border-radius:3px;padding:14px 18px 10px;font-style:normal}
 #share[hidden]{display:none}
 #share p{margin:0 0 4px;font-style:italic;font-size:14px;color:var(--soft)}
@@ -81,6 +99,18 @@ button[type=submit]{color:var(--blue)}
   <button type="button" id="clr" aria-label="Clear the letters">clear</button>
 </form>
 
+<div id="env" hidden>
+  <div class="stage">
+    <p class="note">someone sent you a little rain</p>
+    <button type="button" id="envBtn" aria-label="Open the envelope">
+      <svg viewBox="0 0 300 190" aria-hidden="true"><rect x="0.5" y="0.5" width="299" height="189" fill="#fff" stroke="#2f4f8f" stroke-width="1.2"/></svg>
+      <div class="card"><span id="envText"></span></div>
+      <svg class="pocket" viewBox="0 0 300 190" aria-hidden="true"><path d="M0.5 189.5V70L150 128L299.5 70V189.5Z" fill="#fff" stroke="#2f4f8f" stroke-width="1.2" stroke-linejoin="round"/><path d="M0.5 189.5L118 118M299.5 189.5L182 118" stroke="#2f4f8f" stroke-width="1" opacity=".55"/></svg>
+      <svg class="flap" viewBox="0 0 300 190" aria-hidden="true"><path d="M0.5 0.5H299.5L150 112Z" fill="#fff" stroke="#2f4f8f" stroke-width="1.2" stroke-linejoin="round"/><g class="seal"><circle cx="150" cy="108" r="13" fill="#2f4f8f"/><text x="150" y="113" text-anchor="middle" font-family="Baskerville,'Libre Baskerville',Georgia,serif" font-style="italic" font-size="15" fill="#fff">r</text></g></svg>
+    </button>
+    <p class="tap">tap to open</p>
+  </div>
+</div>
 <div id="share" hidden role="dialog" aria-label="Send this rain">
   <p>send this rain to someone</p>
   <div class="said" id="said"></div>
@@ -165,7 +195,7 @@ const cv=document.getElementById('c'),ctx=cv.getContext('2d'),sky=document.getEl
 const engine=Engine.create({enableSleeping:true,positionIterations:4,velocityIterations:3});
 let W=0,H=0,dpr=1,walls=[],letters=[],standing=[],ripples=[];
 let message='i think in weather, so every thought arrives as rain',idx=0,acc=0,last=performance.now(),boil=0,boilT=0;
-let mode=MODES.steady,auto=true,inten=0.5,heavySince=0,curMood='',draining=false,checkT=0,wind=0,flash=0,nextBolt=0,quoteUntil=0;
+let gifting=false,mode=MODES.steady,auto=true,inten=0.5,heavySince=0,curMood='',draining=false,checkT=0,wind=0,flash=0,nextBolt=0,quoteUntil=0;
 
 /* the man: still, with an umbrella the letters slide off */
 const img=new Image();img.src=FIGS.stand.src;
@@ -348,7 +378,7 @@ function loop(now){
   const dt=Math.min(50,now-last);last=now;
   boilT+=dt;if(boilT>130){boilT=0;boil++}
   // rain holds its breath while a quote is standing
-  if(draining||(standing.length&&now<standing[0].t))acc=0;
+  if(draining||gifting||(standing.length&&now<standing[0].t))acc=0;
   else{acc+=dt;const every=mode.every*(W<600?1.7:1)/(0.7+0.6*inten);while(acc>every){acc-=every;spawn()}}
   while(standing.length&&standing[0].t<=now)release(standing.shift());
   stepWind(now);
@@ -457,12 +487,21 @@ shareBtn.addEventListener('click',async()=>{try{await navigator.share({text:'\u2
 document.addEventListener('pointerdown',e=>{if(!shareBox.hidden&&!shareBox.contains(e.target)&&e.target!==sendBtn)shareBox.hidden=true});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!shareBox.hidden){shareBox.hidden=true;sendBtn.focus()}});
 /* opening a sent link: the sentence stands in the sky, then rains */
+/* a sent link arrives as an envelope; opening it lets the sentence out into the sky */
 function openGift(){
   const m=/^#r-([a-z]+)-([0-9a-f]+)$/.exec(location.hash);if(!m)return;
   const text=dec(m[2]).slice(0,320).trim();if(!text)return;
-  message=text;idx=0;
-  if(m[1]!=='mood'&&MODES[m[1]]){auto=false;moodOn.setAttribute('aria-checked','false');setWeather(m[1])}else feel(text);
-  dropQuote(text,'');
+  const env=document.getElementById('env'),btn=document.getElementById('envBtn');
+  document.getElementById('envText').textContent='\u201C'+text+'\u201D';
+  Composite.remove(engine.world,letters);letters=[];standing=[];
+  gifting=true;env.hidden=false;env.classList.remove('open','gone');
+  btn.onclick=()=>{if(env.classList.contains('open'))return;env.classList.add('open');
+    setTimeout(()=>{
+      message=text;idx=0;
+      if(m[1]!=='mood'&&MODES[m[1]]){auto=false;moodOn.setAttribute('aria-checked','false');setWeather(m[1])}else feel(text);
+      gifting=false;dropQuote(text,'');env.classList.add('gone');
+      setTimeout(()=>{env.hidden=true;history.replaceState(null,'',location.pathname+location.search)},950);
+    },reduce?200:2700)};
 }
 addEventListener('hashchange',openGift);
 new ResizeObserver(()=>{if(img.naturalWidth)resize()}).observe(sky);
